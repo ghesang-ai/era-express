@@ -57,6 +57,22 @@
   .search-bar{display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
   .search-bar input{flex:1;min-width:180px;}
   .search-bar select{max-width:220px;}
+  /* Dropdown Kota multi-pilih (checklist) */
+  .multi-select{position:relative;width:220px;flex:0 0 auto;}
+  .multi-select-btn{width:100%;justify-content:space-between;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:#fbfdff;color:var(--text);font-size:13.5px;font-weight:400;}
+  .multi-select-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .multi-select-btn:hover{border-color:var(--teal-500);}
+  .multi-select.open .multi-select-btn{border-color:var(--teal-500);box-shadow:0 0 0 3px rgba(14,165,160,.12);}
+  .multi-select-panel{display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:50;width:280px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgba(15,40,70,.15);padding:8px;}
+  .multi-select.open .multi-select-panel{display:block;}
+  .multi-select-panel input[type=text]{width:100%;min-width:0;margin-bottom:6px;padding:7px 9px;font-size:13px;}
+  .multi-select-actions{display:flex;justify-content:space-between;gap:6px;margin-bottom:6px;}
+  .multi-select-actions button{padding:5px 10px;font-size:12px;font-weight:600;border-radius:14px;}
+  .multi-select-list{max-height:260px;overflow:auto;}
+  .multi-select-list label{display:flex;align-items:center;gap:8px;margin:0;padding:6px 8px;border-radius:6px;font-size:13px;font-weight:500;color:var(--text);cursor:pointer;}
+  .multi-select-list label:hover{background:#eef4fa;}
+  .multi-select-list input{width:auto;flex:none;min-width:0;margin:0;accent-color:var(--teal-500);}
+  .multi-select-list .ms-count{margin-left:auto;color:var(--muted);font-size:11.5px;}
   .store-table-wrap{overflow:auto;border:1px solid var(--border);border-radius:10px;}
   table{width:100%;border-collapse:collapse;font-size:13px;}
   th,td{padding:9px 10px;border-bottom:1px solid #eef2f5;text-align:left;white-space:nowrap;}
@@ -211,9 +227,17 @@
       <select id="brandFilter" onchange="onBrandChange()">
         <option value="">Semua Brand</option>
       </select>
-      <select id="kotaFilter" onchange="renderStoreTable()">
-        <option value="">Semua Kota</option>
-      </select>
+      <div class="multi-select" id="kotaFilter">
+        <button type="button" class="multi-select-btn" onclick="toggleKotaPanel()"><span id="kotaFilterLabel">Semua Kota</span><span>▾</span></button>
+        <div class="multi-select-panel">
+          <input type="text" id="kotaSearch" placeholder="Cari kota…" oninput="renderKotaList()">
+          <div class="multi-select-actions">
+            <button type="button" class="btn-outline" onclick="setAllKota(true)">Centang semua</button>
+            <button type="button" class="btn-outline" onclick="setAllKota(false)">Reset (Semua Kota)</button>
+          </div>
+          <div class="multi-select-list" id="kotaList"></div>
+        </div>
+      </div>
       <select id="formatFilter" onchange="renderStoreTable()">
         <option value="">Semua Format Toko</option>
       </select>
@@ -326,10 +350,58 @@ function fillSelect(sel, values){
   });
   sel.value = values.includes(prev) ? prev : '';
 }
+// Filter Kota: bisa centang beberapa kota sekaligus. Kosong = Semua Kota.
+const selectedKota = new Set();
+let kotaOptions = [];
+function escHtml(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function renderKotaList(){
+  const q = document.getElementById('kotaSearch').value.trim().toLowerCase();
+  const pool = storesOfBrand();
+  const list = document.getElementById('kotaList');
+  const shown = kotaOptions.filter(k=>!q || k.toLowerCase().includes(q));
+  list.innerHTML = shown.length ? shown.map(k=>{
+    const n = pool.filter(s=>s.kota===k).length;
+    return `<label><input type="checkbox" value="${escHtml(k)}" ${selectedKota.has(k)?'checked':''} onchange="toggleKota(this.value,this.checked)"> ${escHtml(k)}<span class="ms-count">${n}</span></label>`;
+  }).join('') : '<div class="empty-hint" style="padding:10px;">Kota tidak ditemukan</div>';
+  updateKotaLabel();
+}
+function updateKotaLabel(){
+  const lbl = document.getElementById('kotaFilterLabel');
+  const arr = [...selectedKota];
+  lbl.textContent = !arr.length ? 'Semua Kota' : arr.length <= 2 ? arr.join(', ') : `${arr.length} kota dipilih`;
+  document.getElementById('kotaFilter').title = arr.join(', ');
+}
+function toggleKota(k, on){
+  on ? selectedKota.add(k) : selectedKota.delete(k);
+  updateKotaLabel();
+  renderStoreTable();
+}
+function setAllKota(on){
+  const q = document.getElementById('kotaSearch').value.trim().toLowerCase();
+  if(on) kotaOptions.filter(k=>!q || k.toLowerCase().includes(q)).forEach(k=>selectedKota.add(k));
+  else selectedKota.clear();
+  renderKotaList();
+  renderStoreTable();
+}
+function toggleKotaPanel(){
+  const box = document.getElementById('kotaFilter');
+  box.classList.toggle('open');
+  if(box.classList.contains('open')) document.getElementById('kotaSearch').focus();
+}
+document.addEventListener('click', e=>{
+  const box = document.getElementById('kotaFilter');
+  if(box && !box.contains(e.target)) box.classList.remove('open');
+});
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape') document.getElementById('kotaFilter').classList.remove('open');
+});
 // Kota & Format hanya menampilkan pilihan milik brand yang dipilih.
 function refreshKotaFormatOptions(){
   const pool = storesOfBrand();
-  fillSelect(document.getElementById('kotaFilter'), [...new Set(pool.map(s=>s.kota))].sort());
+  kotaOptions = [...new Set(pool.map(s=>s.kota))].sort();
+  // Buang kota tercentang yang tidak ada di brand baru.
+  selectedKota.forEach(k=>{ if(!kotaOptions.includes(k)) selectedKota.delete(k); });
+  renderKotaList();
   fillSelect(document.getElementById('formatFilter'), [...new Set(pool.map(s=>s.format).filter(Boolean))].sort());
 }
 function onBrandChange(){
@@ -352,10 +424,9 @@ let currentPage = 1;
 
 function filteredStores(){
   const q = document.getElementById('searchBox').value.trim().toLowerCase();
-  const kota = document.getElementById('kotaFilter').value;
   const fmt = document.getElementById('formatFilter').value;
   return storesOfBrand().filter(s=>{
-    if(kota && s.kota!==kota) return false;
+    if(selectedKota.size && !selectedKota.has(s.kota)) return false;
     if(fmt && s.format!==fmt) return false;
     if(!q) return true;
     return s.kode.toLowerCase().includes(q) || s.nama.toLowerCase().includes(q) || s.kota.toLowerCase().includes(q);
