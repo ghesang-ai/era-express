@@ -104,11 +104,23 @@
   .small-note{font-size:11.5px;color:var(--muted);margin-top:6px;}
   .chip{display:inline-flex;align-items:center;gap:6px;background:#eef4fa;border-radius:20px;padding:4px 10px;font-size:12px;margin:2px 4px 2px 0;}
   .chip button{background:none;border:none;color:var(--danger);font-weight:800;cursor:pointer;padding:0;font-size:13px;}
+  .tag-page{display:contents;}
+  /* Print Tag Alamat: A4 landscape, 4 tag (2x2) per halaman, tanpa perlu atur apa-apa di dialog print */
+  @page{size:A4 landscape;margin:8mm;}
   @media print{
-    body *{visibility:hidden;}
-    #printArea, #printArea *{visibility:visible;}
-    #printArea{position:absolute;left:0;top:0;width:100%;}
-    .tag-preview-grid{grid-template-columns:1fr 1fr;}
+    html,body{background:#fff !important;margin:0;padding:0;}
+    .hero-banner, footer, .wrap > *:not(#previewCard){display:none !important;}
+    .wrap{max-width:none !important;margin:0 !important;padding:0 !important;}
+    #previewCard{display:block !important;box-shadow:none !important;border:none !important;padding:0 !important;margin:0 !important;background:none !important;}
+    #previewCard > h2{display:none !important;}
+    .tag-preview-grid{display:block;}
+    .tag-page{display:flex;flex-wrap:wrap;justify-content:space-between;align-content:space-between;height:190mm;overflow:hidden;break-after:page;page-break-after:always;}
+    .tag-page:last-child{break-after:auto;page-break-after:auto;}
+    .tag-box{box-sizing:border-box;width:calc(50% - 2.5mm);height:93.5mm;font-size:10pt;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    .tag-box .tag-head{padding:2px 8px;font-size:9pt;}
+    .tag-box table{font-size:9pt;width:100%;line-height:1.2;}
+    .tag-box td{padding:0.5px 8px;}
+    .tag-box tr.gap td{height:3px;}
   }
 </style>
 </head>
@@ -594,7 +606,10 @@ function generatePreview(){
 
   const grid = document.getElementById('tagPreviewGrid');
   grid.innerHTML = '';
+  let page = null;
   stores.forEach((s,i)=>{
+    // Kelompokkan per 4 tag = 1 halaman A4 saat print (di layar tampil sebagai grid biasa)
+    if(i % 4 === 0){ page = document.createElement('div'); page.className = 'tag-page'; grid.appendChild(page); }
     const box = document.createElement('div');
     box.className = 'tag-box';
     box.innerHTML = `
@@ -620,7 +635,7 @@ function generatePreview(){
         <tr><td class="k">KODE ACCOUNT</td><td class="sep">:</td><td>${document.getElementById('f_kodeAccount').value}</td></tr>
       </table>
     `;
-    grid.appendChild(box);
+    page.appendChild(box);
   });
   document.getElementById('previewCard').style.display = 'block';
   document.getElementById('refBadge').textContent = ref;
@@ -869,7 +884,21 @@ async function exportExcel(){
       wsTag.getRow(curRow+r).height = (r===ALAMAT_FIELD_INDEX) ? ALAMAT_ROW_H : TAG_ROW_H;
     }
     curRow += blockLen + 1;
+    // 2 baris tag (= 4 tag) per halaman: page break setelah setiap baris tag ke-2
+    if((i/2) % 2 === 1 && i+2 < stores.length) wsTag.getRow(curRow-1).addPageBreak();
   }
+
+  // Setting print siap pakai (sama dengan "Setting Print A4.xlsx"): A4 landscape,
+  // lebar dipas 1 halaman, 4 tag per halaman, posisi di tengah kertas.
+  const lastTagRow = Math.max(1, curRow - 2);
+  wsTag.pageSetup = {
+    paperSize: 9, orientation: 'landscape',
+    fitToPage: true, fitToWidth: 1, fitToHeight: 0, scale: 47,
+    horizontalCentered: true, verticalCentered: true,
+    margins: {left:0.3, right:0.3, top:0.35, bottom:0.35, header:0.2, footer:0.2},
+    printArea: `A1:Y${lastTagRow}`,
+  };
+  wsTag.views = [{style:'pageBreakPreview', zoomScale:60}];
 
   // --- SHEET 3: FORM ---
   const wsForm = wb.addWorksheet('FORM');
