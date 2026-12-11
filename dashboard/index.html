@@ -223,7 +223,7 @@
       </div>
     </div>
     <div class="search-bar">
-      <input type="text" id="searchBox" placeholder="Cari nama toko / kode SAP / kota…" oninput="renderStoreTable()">
+      <input type="text" id="searchBox" placeholder="Cari nama toko / kode SAP / kota… (bisa paste banyak kode)" oninput="renderStoreTable()" onpaste="onSearchPaste(event)">
       <select id="brandFilter" onchange="onBrandChange()">
         <option value="">Semua Brand</option>
       </select>
@@ -422,12 +422,38 @@ function defaultQty(){ return parseInt(document.getElementById('f_qtyDefault').v
 const PAGE_SIZE = 15;
 let currentPage = 1;
 
+// Paste dari Excel/WA berisi baris baru: input teks biasa akan menempelkan
+// kode-kodenya tanpa pemisah (E422M061…), jadi ganti baris baru dengan spasi.
+function onSearchPaste(e){
+  const text = (e.clipboardData || window.clipboardData)?.getData('text');
+  if(text == null || !/[\r\n\t]/.test(text)) return;
+  e.preventDefault();
+  const box = e.target;
+  const clean = text.replace(/[\r\n\t]+/g, ' ').trim();
+  const st = box.selectionStart, en = box.selectionEnd;
+  box.value = box.value.slice(0, st) + clean + box.value.slice(en);
+  box.selectionStart = box.selectionEnd = st + clean.length;
+  renderStoreTable();
+}
+
+// Lebih dari satu kata yang semuanya berbentuk kode toko (huruf+angka, mis. E422)
+// → mode multi-kode: cocokkan persis kode-kode itu.
+function searchCodes(){
+  const raw = document.getElementById('searchBox').value.trim();
+  const tokens = raw.split(/[\s,;]+/).filter(Boolean).map(t=>t.toUpperCase());
+  if(tokens.length < 2 || !tokens.every(t=>/^[A-Z]+\d+$/.test(t))) return null;
+  return [...new Set(tokens)];
+}
+
 function filteredStores(){
   const q = document.getElementById('searchBox').value.trim().toLowerCase();
+  const codes = searchCodes();
+  const codeSet = codes ? new Set(codes) : null;
   const fmt = document.getElementById('formatFilter').value;
   return storesOfBrand().filter(s=>{
     if(selectedKota.size && !selectedKota.has(s.kota)) return false;
     if(fmt && s.format!==fmt) return false;
+    if(codeSet) return codeSet.has(String(s.kode).toUpperCase());
     if(!q) return true;
     return s.kode.toLowerCase().includes(q) || s.nama.toLowerCase().includes(q) || s.kota.toLowerCase().includes(q);
   });
@@ -466,9 +492,17 @@ function renderStoreTable(resetPage){
     `;
     tbody.appendChild(tr);
   });
-  document.getElementById('pageInfo').textContent = all.length===0
+  let info = all.length===0
     ? 'Tidak ada toko yang cocok'
     : `Menampilkan ${pageRows.length} dari ${all.length} toko`;
+  const codes = searchCodes();
+  if(codes){
+    const found = new Set(all.map(s=>String(s.kode).toUpperCase()));
+    const missing = codes.filter(c=>!found.has(c));
+    info += ` · ${codes.length} kode ditempel, ${codes.length-missing.length} ditemukan`;
+    if(missing.length) info += ` · Tidak ditemukan: ${missing.join(', ')}`;
+  }
+  document.getElementById('pageInfo').textContent = info;
   document.getElementById('pageNum').textContent = `${currentPage} / ${maxPage}`;
   updateSummary();
 }
